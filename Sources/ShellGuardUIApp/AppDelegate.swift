@@ -44,6 +44,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Opening the app again (Finder, Spotlight, `open`) while it is running.
+    /// There is no Dock icon and the menu bar item can be hidden by macOS, so
+    /// this has to bring a window back.
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if model.isOnboarded {
+            openAsWindow()
+        } else if let w = onboardingWindow {
+            w.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+        } else {
+            showOnboarding()
+        }
+        return false
+    }
+
     // MARK: - Click handling
 
     @objc private func handleClick(_ sender: NSStatusBarButton) {

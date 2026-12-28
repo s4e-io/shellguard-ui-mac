@@ -64,15 +64,28 @@ cd shellguard-ui-mac
 swift build -c release
 ```
 
+From the macOS 27 SDK on, SwiftUI needs a macro plugin that ships only with Xcode. With just the Command Line Tools, build against the macOS 26 SDK:
+
+```bash
+swift build -c release --sdk /Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
+```
+
 ### Release builds
 
-**DMG (Developer ID, notarized):**
+**DMG (universal, Developer ID, notarized):**
+
+The script builds the CLI from source and bundles it. It expects the [shellguard](https://github.com/s4e-io/shellguard) repo next to this one; set `CLI_DIR` to use another path.
+
 ```bash
-APPLE_ID="you@example.com" \
-APPLE_TEAM_ID="XXXXXXXXXX" \
-APPLE_APP_PASSWORD="xxxx-xxxx-xxxx-xxxx" \
-bash scripts/build-dmg.sh
+git clone https://github.com/s4e-io/shellguard ../shellguard
+
+# Once: store the notarization credentials in the keychain
+xcrun notarytool store-credentials shellguard --apple-id you@example.com --team-id XXXXXXXXXX
+
+NOTARY_PROFILE=shellguard bash scripts/build-dmg.sh
 ```
+
+Without a Developer ID certificate the app is signed ad hoc. Without `NOTARY_PROFILE` the DMG is not notarized and macOS blocks it on other Macs.
 
 **App Store package (.pkg):**
 ```bash

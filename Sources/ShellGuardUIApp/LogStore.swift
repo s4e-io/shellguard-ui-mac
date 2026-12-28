@@ -21,18 +21,10 @@ final class LogStore {
 
     /// Load the most recent events from the JSONL log file, newest first.
     static func load() -> [AppViewModel.Event] {
-        guard let content = try? String(contentsOf: PolicyLoader.logFileURL, encoding: .utf8) else {
-            return []
-        }
         let decoder = JSONDecoder()
-        let lines = content
-            .components(separatedBy: .newlines)
-            .filter { !$0.isEmpty }
-        return lines
-            .suffix(maxEvents)
+        return tailLines(of: PolicyLoader.logFileURL, count: maxEvents)
             .compactMap { line -> AppViewModel.Event? in
-                guard let data = line.data(using: .utf8),
-                      let entry = try? decoder.decode(LogEntry.self, from: data) else { return nil }
+                guard let entry = try? decoder.decode(LogEntry.self, from: line) else { return nil }
                 return AppViewModel.Event(
                     timestamp: entry.timestamp,
                     command: entry.command,
@@ -43,6 +35,41 @@ final class LogStore {
                 )
             }
             .reversed()
+    }
+
+    /// Last `count` non-empty lines of a file, oldest first. Reads backwards in
+    /// chunks: the log is append-only and can reach hundreds of megabytes, so it
+    /// must never be loaded whole. `maxBytes` bounds memory if lines are huge.
+    static func tailLines(of url: URL, count: Int,
+                          chunkSize: Int = 256 * 1024,
+                          maxBytes: Int = 32 * 1024 * 1024) -> [Data] {
+        guard count > 0, let handle = try? FileHandle(forReadingFrom: url) else { return [] }
+        defer { try? handle.close() }
+        guard var offset = try? handle.seekToEnd() else { return [] }
+
+        let newline = UInt8(ascii: "\n")
+        var chunks: [Data] = []   // newest first
+        var lineStarts = 0        // non-empty lines known to be complete
+        var next = newline        // byte following the current one in the file
+        var total = 0
+        while offset > 0, lineStarts < count, total < maxBytes {
+            let size = min(UInt64(chunkSize), offset)
+            offset -= size
+            guard (try? handle.seek(toOffset: offset)) != nil,
+                  let chunk = try? handle.read(upToCount: Int(size)), !chunk.isEmpty else { return [] }
+            for byte in chunk.reversed() {
+                if byte == newline, next != newline { lineStarts += 1 }
+                next = byte
+            }
+            total += chunk.count
+            chunks.append(chunk)
+        }
+
+        var buffer = Data(capacity: total)
+        for chunk in chunks.reversed() { buffer.append(chunk) }
+        var lines = buffer.split(separator: newline, omittingEmptySubsequences: false)
+        if offset > 0, !lines.isEmpty { lines.removeFirst() }   // may start mid-line
+        return lines.filter { !$0.isEmpty }.suffix(count).map { Data($0) }
     }
 
     /// All entries after a given timestamp (for sync). Pass nil to get all entries.
