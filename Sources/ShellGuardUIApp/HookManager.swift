@@ -206,8 +206,8 @@ enum HookManager {
     }
 
     // MARK: - Codex (~/.codex/hooks.json)
-    // Format: { "hooks": { "PreToolUse": [{ "matcher": "shell_command", "hooks": [{ "type": "command", "command": "..." }] }] } }
-    // Note: Codex CLI uses tool_name="shell_command" (not "Bash") — confirmed from v0.131 binary.
+    // Format: { "hooks": { "PreToolUse": [{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "..." }] }] } }
+    // Note: Codex CLI ≥0.162.1 sends tool_name="Bash" (same as Claude Code), not "shell_command".
 
     private static func isCodexEnabled() -> Bool {
         guard let json  = readJSON(at: codexURL),
@@ -224,7 +224,7 @@ enum HookManager {
             var arr = outer[event] as? [[String: Any]] ?? []
             if adding {
                 if !arr.contains(where: { containsShellguard($0) }) {
-                    arr.append(makeCodexEntry()) // Codex uses matcher: "shell_command"
+                    arr.append(makeCodexEntry())
                 }
             } else {
                 arr = arr.filter { !containsShellguard($0) }
@@ -328,9 +328,9 @@ enum HookManager {
         ["matcher": "Bash", "hooks": [["type": "command", "command": quotedBinaryPath]]]
     }
 
-    /// Codex CLI uses tool_name="shell_command" (not "Bash") — confirmed from v0.131 binary.
+    /// Codex CLI ≥0.162.1 sends tool_name="Bash", the same matcher as Claude Code.
     private static func makeCodexEntry() -> [String: Any] {
-        ["matcher": "shell_command", "hooks": [["type": "command", "command": quotedBinaryPath]]]
+        ["matcher": "Bash", "hooks": [["type": "command", "command": quotedBinaryPath]]]
     }
 
     private static func containsShellguard(_ entry: [String: Any]) -> Bool {
